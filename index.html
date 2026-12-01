@@ -91,6 +91,7 @@
   </style>
   <script>
     let autoTimer = null;
+    let currentTm = "";
 
     function formatTime(date) {
       const yyyy = date.getFullYear();
@@ -132,6 +133,28 @@
       if (rEl) rEl.src = url;
     }
 
+    function getExternalUrl(type, tm) {
+      const links = {
+        "vis-ground": `https://dmdw.kma.go.kr/rsw/php/alw/aws/aws_obs_pnt.php?obs=vs&tm=${tm}&val=1&stn=1&obj=bn&map=D3&grid=2&legend=1&size=770.00&itv=10&zoom_level=1&zoom_x=2000000&zoom_y=5000000&gov=&_DT=`,
+        "vis-all": `https://dmdw.kma.go.kr/rsw/cgi/aws3/nph-aws_min_img1?obs=vis&tm=${tm}&val=1&stn=1&obj=bn&map=D3&grid=2&legend=1&size=770.00&itv=10&zoom_level=1&zoom_x=2000000&zoom_y=5000000&gov=&_DT=`,
+        "sd-10m": `https://dmdw.kma.go.kr/rsw/cgi/aws3/nph-aws_min_img1?obs=sd_10m&tm=${tm}&val=1&stn=1&obj=bn&map=D3&grid=2&legend=1&size=770.00&itv=10&zoom_level=1&zoom_x=2000000&zoom_y=5000000&gov=&_DT=`,
+        "sd-30m": `https://dmdw.kma.go.kr/rsw/cgi/aws3/nph-aws_min_img1?obs=sd_30m&tm=${tm}&val=1&stn=1&obj=bn&map=D3&grid=2&legend=1&size=770.00&itv=5&zoom_level=1&zoom_x=2000000&zoom_y=5000000&gov=&_DT=`,
+        "sd-1hr": `https://dmdw.kma.go.kr/rsw/cgi/aws3/nph-aws_min_img1?obs=sd_1hr&tm=${tm}&val=1&stn=1&obj=bn&map=D3&grid=2&legend=1&size=770.00&itv=5&zoom_level=1&zoom_x=2000000&zoom_y=5000000&gov=&_DT=`
+      };
+      return links[type] || "";
+    }
+
+    function openExternalLink(type) {
+      if (!type) return;
+      const tm = currentTm || formatTime(getRoundedNow());
+      const url = getExternalUrl(type, tm);
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      const sel = document.getElementById("etcSelect");
+      if (sel) sel.value = "";
+    }
+
     function updateImages() {
       const inputEl = document.getElementById("datetime");
       const input = inputEl.value;
@@ -139,6 +162,7 @@
       
       const dt = new Date(input);
       const tm = formatTime(dt);
+      currentTm = tm;
       const tm_st_2day = getPastDateString(dt, 1);
       const tm_st_3day = getPastDateString(dt, 2);
 
@@ -311,6 +335,7 @@
       
       document.getElementById('leftSelect').addEventListener('change', (e) => showLeftImage(e.target.value));
       document.getElementById('imageSelect').addEventListener('change', (e) => showRightImage(e.target.value));
+      document.getElementById('etcSelect').addEventListener('change', (e) => openExternalLink(e.target.value));
       
       showLeftImage('img1');
       showRightImage('img2');
@@ -412,7 +437,7 @@
 
     <div class="group">
       <!-- 왼쪽 뷰 선택 드롭다운 -->
-      <label for="leftSelect">왼쪽 뷰:</label>
+      <label for="leftSelect">좌:</label>
       <select id="leftSelect">
         <option value="img1" selected>레이더(전국)</option>
         <option value="img2">레이더(경기도)</option>
@@ -449,7 +474,7 @@
       </select>
 
       <!-- 오른쪽 뷰 선택 드롭다운 -->
-      <label for="imageSelect" style="margin-left: 10px;">오른쪽 뷰:</label>
+      <label for="imageSelect" style="margin-left: 8px;">우:</label>
       <select id="imageSelect">
         <option value="img2" selected>레이더(경기도)</option>
         <option value="img1">레이더(전국)</option>
@@ -483,6 +508,17 @@
         <option value="img11">신적설(일)</option> 
         <option value="img12">현재 적설량</option>
         <option value="img14">습구온도 1.2</option>
+      </select>
+
+      <!-- 기타(dmdw 새 탭) 선택 드롭다운 -->
+      <label for="etcSelect" style="margin-left: 8px;">기타:</label>
+      <select id="etcSelect">
+        <option value="" selected disabled>시정·적설량(새탭)</option>
+        <option value="vis-ground">시정계(지상)</option>
+        <option value="vis-all">시정계(지상+해상)</option>
+        <option value="sd-10m">신적설(10분)</option>
+        <option value="sd-30m">신적설(30분)</option>
+        <option value="sd-1hr">신적설(1시간)</option>
       </select>
 
       <span id="timeLabel"></span>
