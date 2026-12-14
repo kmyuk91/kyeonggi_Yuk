@@ -2,13 +2,16 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>WeatherNext 3 Viewer</title>
   <style>
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
-      padding: 16px;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
       background: #f3f5f8;
       color: #111827;
       font-family: Arial, sans-serif;
@@ -19,69 +22,108 @@
     .viewer-wrap {
       width: 100%;
       max-width: 960px;
+      height: 100%;
       background: #ffffff;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      padding: 12px;
+      border-left: 1px solid #d1d5db;
+      border-right: 1px solid #d1d5db;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
     }
     .top-bar {
+      flex: 0 0 auto;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
+      padding: 2px 4px;
+      gap: 8px;
+      white-space: nowrap;
     }
     .img-box {
+      flex: 1 1 auto;
+      min-height: 0;
       width: 100%;
-      text-align: center;
       background: #ffffff;
       border: 1px solid #e5e7eb;
-      min-height: 300px;
+      position: relative;
+      overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
+      touch-action: none;
+      cursor: default;
     }
     .img-box img {
       max-width: 100%;
+      max-height: 100%;
+      width: auto;
       height: auto;
+      object-fit: contain;
       display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+      transform-origin: center center;
+      transition: transform 0.08s ease-out;
     }
     .control-bar {
-      margin-top: 12px;
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
+      padding: 2px 0;
     }
     .slider-box {
       flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
     }
     input[type="range"] {
       width: 100%;
       cursor: pointer;
+      margin: 0;
     }
     .btn-group {
+      flex: 0 0 auto;
       display: flex;
-      gap: 6px;
+      gap: 5px;
     }
     .nav-btn {
-      width: 44px;
-      height: 36px;
+      width: 38px;
+      height: 34px;
       border: 1px solid #999;
       background: #f5f5f5;
       color: #111827;
       border-radius: 5px;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      padding: 0;
     }
     .nav-btn:hover {
       background: #e0e0e0;
+    }
+    @media (max-width: 600px) {
+      .viewer-wrap {
+        padding: 6px 8px;
+        gap: 6px;
+        border: none;
+      }
+      .top-bar {
+        font-size: 12px;
+      }
+      .nav-btn {
+        width: 34px;
+        height: 32px;
+        font-size: 14px;
+      }
     }
   </style>
 </head>
@@ -89,10 +131,10 @@
   <div class="viewer-wrap">
     <div class="top-bar">
       <span>WeatherNext 3 (1h Precip &amp; MSLP)</span>
-      <span id="stepLabel">+001h (1 / 72)</span>
+      <span id="stepLabel">+001h (1 / 72) · 1.0x</span>
     </div>
 
-    <div class="img-box">
+    <div class="img-box" id="imgBox">
       <img id="mapImg" src="" alt="WeatherNext Forecast Map" />
     </div>
 
@@ -112,6 +154,7 @@
     const hours = Array.from({ length: 72 }, (_, i) => i + 1); // +001h ~ +072h
     const cacheBust = Math.floor(Date.now() / (1000 * 60 * 10));
 
+    const imgBox = document.getElementById("imgBox");
     const mapImg = document.getElementById("mapImg");
     const timeSlider = document.getElementById("timeSlider");
     const stepLabel = document.getElementById("stepLabel");
@@ -122,8 +165,37 @@
     let currentIdx = 0;
     let timer = null;
 
+    const zoomState = {
+      scale: 1,
+      translateX: 0,
+      translateY: 0,
+      isDragging: false,
+      startX: 0,
+      startY: 0
+    };
+
     function pad3(n) {
       return String(n).padStart(3, "0");
+    }
+
+    function updateLabel() {
+      const h = hours[currentIdx];
+      stepLabel.textContent = `+${pad3(h)}h (${currentIdx + 1} / ${hours.length}) · ${zoomState.scale.toFixed(1)}x`;
+    }
+
+    function applyZoom() {
+      mapImg.style.transition = zoomState.isDragging ? "none" : "transform 0.08s ease-out";
+      mapImg.style.transform = `translate(${zoomState.translateX}px, ${zoomState.translateY}px) scale(${zoomState.scale})`;
+      updateLabel();
+    }
+
+    function resetZoom() {
+      zoomState.scale = 1;
+      zoomState.translateX = 0;
+      zoomState.translateY = 0;
+      zoomState.isDragging = false;
+      imgBox.style.cursor = "default";
+      applyZoom();
     }
 
     function renderStep(idx) {
@@ -132,7 +204,7 @@
       const fname = `precip_1h_f${pad3(h)}.png`;
       mapImg.src = `./assets/weathernext_3d/${fname}?v=${cacheBust}`;
       timeSlider.value = currentIdx;
-      stepLabel.textContent = `+${pad3(h)}h (${currentIdx + 1} / ${hours.length})`;
+      resetZoom();
     }
 
     function stopPlay() {
@@ -157,6 +229,48 @@
         }
       }, 500);
     }
+
+    imgBox.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const step = 0.15;
+      zoomState.scale += e.deltaY < 0 ? step : -step;
+      zoomState.scale = Math.min(Math.max(1, zoomState.scale), 5);
+
+      if (zoomState.scale === 1) {
+        zoomState.translateX = 0;
+        zoomState.translateY = 0;
+        imgBox.style.cursor = "default";
+      } else {
+        imgBox.style.cursor = "grab";
+      }
+      applyZoom();
+    }, { passive: false });
+
+    imgBox.addEventListener("mousedown", (e) => {
+      if (zoomState.scale > 1) {
+        zoomState.isDragging = true;
+        zoomState.startX = e.clientX - zoomState.translateX;
+        zoomState.startY = e.clientY - zoomState.translateY;
+        imgBox.style.cursor = "grabbing";
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!zoomState.isDragging) return;
+      zoomState.translateX = e.clientX - zoomState.startX;
+      zoomState.translateY = e.clientY - zoomState.startY;
+      applyZoom();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (zoomState.isDragging) {
+        zoomState.isDragging = false;
+        imgBox.style.cursor = zoomState.scale > 1 ? "grab" : "default";
+        applyZoom();
+      }
+    });
+
+    imgBox.addEventListener("dblclick", resetZoom);
 
     timeSlider.addEventListener("input", (e) => {
       stopPlay();
