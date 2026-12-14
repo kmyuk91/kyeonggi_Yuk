@@ -1,0 +1,43 @@
+name: Update WeatherNext Map
+
+on:
+  schedule:
+    # 매시 25분마다 실행 (GitHub Actions cron은 UTC 기준)
+    - cron: "25 * * * *"
+  workflow_dispatch: # Actions 탭에서 수동 즉시 실행 버튼 활성화
+
+permissions:
+  contents: write
+
+jobs:
+  build-map:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests numpy matplotlib cartopy
+
+      - name: Generate Korean Peninsula PNG
+        run: |
+          python scripts/make_weathernext_map.py
+
+      - name: Commit and push updated image
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/weathernext_precip_mslp.png
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update WeatherNext MSLP & precip map"
+            git push
+          fi
