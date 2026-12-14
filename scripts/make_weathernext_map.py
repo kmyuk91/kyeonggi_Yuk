@@ -22,6 +22,26 @@ TARGET_HOURS = list(range(1, 73, 1))
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 CHUNK_SIZE = 60
 OUT_DIR = "assets/weathernext_3d"
+SINGLE_OUT_PATH = "assets/weathernext_precip_mslp.png"
+
+ADMIN1_BORDERS = cfeature.NaturalEarthFeature(
+    category="cultural",
+    name="admin_1_states_provinces_lines",
+    scale="50m",
+    facecolor="none",
+)
+
+
+def parse_utc(time_str):
+    dt = datetime.fromisoformat(time_str.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def snap_to_3h_utc(dt_utc):
+    snapped_hour = (dt_utc.hour // 3) * 3
+    return dt_utc.replace(hour=snapped_hour, minute=0, second=0, microsecond=0)
 
 
 def request_with_retry(params, max_retries=4):
@@ -107,7 +127,6 @@ def fetch_3day_hourly():
 
 
 def format_kma_time(dt_utc):
-    """00UTC 14 DEC 2026 / 09KST 14 DEC 2026 포맷 반환"""
     dt_kst = dt_utc + timedelta(hours=9)
     utc_str = dt_utc.strftime("%HUTC %d %b %Y").upper()
     kst_str = dt_kst.strftime("%HKST %d %b %Y").upper()
@@ -115,6 +134,7 @@ def format_kma_time(dt_utc):
 
 
 def plot_1h_map(mslp_2d, precip_1h_2d, base_dt_utc, valid_dt_utc, step_h, out_path):
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
     proj = ccrs.PlateCarree()
     fig = plt.figure(figsize=(9.2, 10.2), dpi=200)
     ax = plt.axes([0.05, 0.08, 0.84, 0.85], projection=proj)
@@ -124,6 +144,7 @@ def plot_1h_map(mslp_2d, precip_1h_2d, base_dt_utc, valid_dt_utc, step_h, out_pa
     ax.add_feature(cfeature.OCEAN.with_scale("50m"), facecolor="#f7f9fc", zorder=0)
     ax.add_feature(cfeature.COASTLINE.with_scale("50m"), linewidth=0.95, edgecolor="#222222", zorder=3)
     ax.add_feature(cfeature.BORDERS.with_scale("50m"), linewidth=0.75, edgecolor="#444444", zorder=3)
+    ax.add_feature(ADMIN1_BORDERS, linewidth=0.55, edgecolor="#555555", linestyle="-", zorder=3)
 
     gl = ax.gridlines(draw_labels=True, linewidth=0.6, color="#888888", linestyle="--", alpha=0.6, zorder=2)
     gl.top_labels = False
@@ -162,15 +183,19 @@ def plot_1h_map(mslp_2d, precip_1h_2d, base_dt_utc, valid_dt_utc, step_h, out_pa
     cbar = plt.colorbar(cf, cax=cax, ticks=bounds)
     cbar.ax.tick_params(labelsize=8)
 
-    # 상단 좌측 2단 헤더 (모델명 파란색 + 변수/구간 검정색)
-    fig.text(0.05, 0.962, "WeatherNext 3 (0.5d)", fontsize=11.5, color="#0033cc", fontweight="bold", family="monospace")
+    # 상단 좌측 2단 헤더
+    fig.text(
+        0.05, 0.962,
+        "WeatherNext 3 (0.5d)",
+        fontsize=11.5, color="#0033cc", fontweight="bold", family="monospace"
+    )
     fig.text(
         0.05, 0.940,
         f"MSLP(hPa) and 1h Precipitation(mm) [{step_h - 1:03d} - {step_h:03d}]",
         fontsize=11, color="#111111", fontweight="bold", family="monospace"
     )
 
-    # 하단 좌측(VALID: 유효시각) & 우측(TIME: 생성 기준시각)
+    # 하단 좌측(VALID) & 우측(TIME)
     valid_utc_str, valid_kst_str = format_kma_time(valid_dt_utc)
     base_utc_str, base_kst_str = format_kma_time(base_dt_utc)
 
@@ -206,30 +231,35 @@ def main():
     if not times or mslp_cube is None:
         raise RuntimeError("No hourly data returned from Open-Meteo.")
 
-    # Open-Meteo 첫 번째 시간 슬롯(00h)을 모델 초기 기준 시각(TIME)으로 사용
-    base_dt_utc = datetime.fromisoformat(times[0].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
+    parsed_times = [parse_utc(t) for t in times]
+    time_to_idx = {dt: i for i, dt in enumerate(parsed_times)}
 
-    n_steps = len(times)
+    # 00, 03, 06, 09, 12, 15, 18, 21 UTC 기준으로 정렬
+    snapped_now = snap_to_3h_utc(datetime.now(timezone.utc))
+    snapped_first = snap_to_3h_utc(parsed_times[0])
+
+    if snapped_now in time_to_idx:
+        base_dt_utc = snapped_now
+    elif snapped_first in time_to_idx:
+        base_dt_utc = snapped_first
+    else:
+        base_dt_utc = parsed_times[0]
+
+    saved_first_single = False
     for h in TARGET_HOURS:
-        if h >= n_steps:
+        target_dt = base_dt_utc + timedelta(hours=h)
+        idx = time_to_idx.get(target_dt)
+        if idx is None:
             continue
-        valid_dt_utc = datetime.fromisoformat(times[h].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
+
         out_file = os.path.join(OUT_DIR, f"precip_1h_f{h:03d}.png")
-        plot_1h_map(mslp_cube[h], precip_1h_cube[h], base_dt_utc, valid_dt_utc, h, out_file)
+        plot_1h_map(mslp_cube[idx], precip_1h_cube[idx], base_dt_utc, target_dt, h, out_file)
         print(f"Saved: {out_file}")
 
-    # 단일 대표 파일(weathernext_precip_mslp.png)은 +001h 시점으로 동기화
-    if n_steps > 1:
-        v1_dt_utc = datetime.fromisoformat(times[1].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
-        plot_1h_map(
-            mslp_cube[1],
-            precip_1h_cube[1],
-            base_dt_utc,
-            v1_dt_utc,
-            1,
-            "assets/weathernext_precip_mslp.png",
-        )
-        print("Saved: assets/weathernext_precip_mslp.png")
+        if not saved_first_single:
+            plot_1h_map(mslp_cube[idx], precip_1h_cube[idx], base_dt_utc, target_dt, h, SINGLE_OUT_PATH)
+            print(f"Saved: {SINGLE_OUT_PATH}")
+            saved_first_single = True
 
 
 if __name__ == "__main__":
