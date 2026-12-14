@@ -81,6 +81,15 @@
       background: #f5f5f5;
     }
     .controls button:hover { background: #e0e0e0; }
+    .controls button.wn-btn {
+      background: #e8f0fe;
+      border-color: #4285f4;
+      color: #174ea6;
+      font-weight: bold;
+    }
+    .controls button.wn-btn:hover {
+      background: #d2e3fc;
+    }
     #timeLabel { font-weight: bold; margin-left: 8px; }
 
     @media (max-width: 768px) {
@@ -153,6 +162,10 @@
       }
       const sel = document.getElementById("etcSelect");
       if (sel) sel.value = "";
+    }
+
+    function openWeatherNextWindow() {
+      window.open("./weathernext.html", "_blank", "noopener,noreferrer");
     }
 
     function updateImages() {
@@ -520,6 +533,8 @@
         <option value="sd-30m">신적설(30분)</option>
         <option value="sd-1hr">신적설(1시간)</option>
       </select>
+
+      <button type="button" class="wn-btn" onclick="openWeatherNextWindow()">WeatherNext 3</button>
 
       <span id="timeLabel"></span>
     </div>
