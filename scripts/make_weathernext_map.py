@@ -1,4 +1,3 @@
-Python
 from datetime import datetime, timedelta, timezone
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
