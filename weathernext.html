@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeatherNext 3 Viewer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f3f5f8;
+      color: #111827;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .viewer-wrap {
+      width: 100%;
+      max-width: 960px;
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .img-box {
+      width: 100%;
+      text-align: center;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      min-height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .img-box img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+    .control-bar {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .slider-box {
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+    }
+    .btn-group {
+      display: flex;
+      gap: 6px;
+    }
+    .nav-btn {
+      width: 44px;
+      height: 36px;
+      border: 1px solid #999;
+      background: #f5f5f5;
+      color: #111827;
+      border-radius: 5px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-btn:hover {
+      background: #e0e0e0;
+    }
+  </style>
+</head>
+<body>
+  <div class="viewer-wrap">
+    <div class="top-bar">
+      <span>WeatherNext 3 (1h Precip &amp; MSLP)</span>
+      <span id="stepLabel">+001h (1 / 72)</span>
+    </div>
+
+    <div class="img-box">
+      <img id="mapImg" src="" alt="WeatherNext Forecast Map" />
+    </div>
+
+    <div class="control-bar">
+      <div class="slider-box">
+        <input id="timeSlider" type="range" min="0" max="71" value="0" step="1" />
+      </div>
+      <div class="btn-group">
+        <button id="prevBtn" class="nav-btn" type="button" title="이전 시간">←</button>
+        <button id="playBtn" class="nav-btn" type="button" title="재생/일시정지">▶</button>
+        <button id="nextBtn" class="nav-btn" type="button" title="다음 시간">→</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const hours = Array.from({ length: 72 }, (_, i) => i + 1); // +001h ~ +072h
+    const cacheBust = Math.floor(Date.now() / (1000 * 60 * 10));
+
+    const mapImg = document.getElementById("mapImg");
+    const timeSlider = document.getElementById("timeSlider");
+    const stepLabel = document.getElementById("stepLabel");
+    const prevBtn = document.getElementById("prevBtn");
+    const playBtn = document.getElementById("playBtn");
+    const nextBtn = document.getElementById("nextBtn");
+
+    let currentIdx = 0;
+    let timer = null;
+
+    function pad3(n) {
+      return String(n).padStart(3, "0");
+    }
+
+    function renderStep(idx) {
+      currentIdx = Math.max(0, Math.min(hours.length - 1, idx));
+      const h = hours[currentIdx];
+      const fname = `precip_1h_f${pad3(h)}.png`;
+      mapImg.src = `./assets/weathernext_3d/${fname}?v=${cacheBust}`;
+      timeSlider.value = currentIdx;
+      stepLabel.textContent = `+${pad3(h)}h (${currentIdx + 1} / ${hours.length})`;
+    }
+
+    function stopPlay() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = "▶";
+      }
+    }
+
+    function togglePlay() {
+      if (timer !== null) {
+        stopPlay();
+        return;
+      }
+      playBtn.textContent = "❚❚";
+      timer = setInterval(() => {
+        if (currentIdx < hours.length - 1) {
+          renderStep(currentIdx + 1);
+        } else {
+          renderStep(0);
+        }
+      }, 500);
+    }
+
+    timeSlider.addEventListener("input", (e) => {
+      stopPlay();
+      renderStep(Number(e.target.value));
+    });
+
+    prevBtn.addEventListener("click", () => {
+      stopPlay();
+      renderStep(currentIdx - 1);
+    });
+
+    nextBtn.addEventListener("click", () => {
+      stopPlay();
+      renderStep(currentIdx + 1);
+    });
+
+    playBtn.addEventListener("click", togglePlay);
+
+    renderStep(0);
+  </script>
+</body>
+</html>
