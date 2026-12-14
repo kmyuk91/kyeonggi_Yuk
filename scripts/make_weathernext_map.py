@@ -27,7 +27,7 @@ SINGLE_OUT_PATH = "assets/weathernext_precip_mslp.png"
 ADMIN1_BORDERS = cfeature.NaturalEarthFeature(
     category="cultural",
     name="admin_1_states_provinces_lines",
-    scale="50m",
+    scale="10m",
     facecolor="none",
 )
 
