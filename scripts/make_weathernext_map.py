@@ -21,6 +21,7 @@ TARGET_HOURS = list(range(1, 73, 1))
 
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 CHUNK_SIZE = 60
+OUT_DIR = "assets/weathernext_3d"
 
 
 def request_with_retry(params, max_retries=4):
