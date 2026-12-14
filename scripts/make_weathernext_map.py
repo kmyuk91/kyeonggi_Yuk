@@ -16,9 +16,8 @@ LON2D, LAT2D = np.meshgrid(LONS, LATS)
 FLAT_LATS = LAT2D.ravel()
 FLAT_LONS = LON2D.ravel()
 
-# 3일(72시간) 예보 기준: 3시간 간격(3, 6, ..., 72)으로 24장 생성
-# 1시간 간격 72장을 모두 뽑으려면 list(range(1, 73, 1)) 로 변경
-TARGET_HOURS = list(range(3, 73, 3))
+# 3일(72시간) 예보 기준: 1시간 간격(+01h ~ +72h)으로 72장 생성
+TARGET_HOURS = list(range(1, 73, 1))
 
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 CHUNK_SIZE = 120
