@@ -8,9 +8,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import requests
 
-# 1. 한반도 + 주변 해역 격자 설정 (위도 30~44N, 경도 120~135E, 0.5도 간격)
-LATS = np.arange(30.0, 44.5, 0.5)
-LONS = np.arange(120.0, 135.5, 0.5)
+# 1. 한반도 + 주변 해역 격자 설정 (위도 30~44N, 경도 120~135E, 1.0도 간격 -> 240개 좌표로 호출 최소화)
+LATS = np.arange(30.0, 45.0, 1.0)
+LONS = np.arange(120.0, 136.0, 1.0)
 LON2D, LAT2D = np.meshgrid(LONS, LATS)
 
 flat_lats = LAT2D.ravel()
@@ -22,7 +22,21 @@ ACCUM_END_IDX = 6
 
 # Open-Meteo Ensemble API (WeatherNext 3 Ensemble Mean)
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
-CHUNK_SIZE = 100  # URL 길이 제한(414 에러) 방지용 분할 크기
+CHUNK_SIZE = 250
+
+
+def request_with_retry(params, max_retries=2):
+    for attempt in range(max_retries + 1):
+        resp = requests.get(URL, params=params, timeout=60)
+        if resp.status_code == 429 and attempt < max_retries:
+            wait_sec = 65
+            print(f"429 rate limit hit. Waiting {wait_sec}s before retry ({attempt + 1}/{max_retries})...")
+            time.sleep(wait_sec)
+            continue
+        if not resp.ok:
+            print(f"API Error [{resp.status_code}]: {resp.text[:300]}")
+            resp.raise_for_status()
+        return resp.json()
 
 
 def fetch_grid_fields():
@@ -43,12 +57,7 @@ def fetch_grid_fields():
             "forecast_days": 2,
         }
 
-        resp = requests.get(URL, params=params, timeout=60)
-        if not resp.ok:
-            print(f"API Error [{resp.status_code}]: {resp.text[:300]}")
-            resp.raise_for_status()
-
-        data = resp.json()
+        data = request_with_retry(params)
         records = data if isinstance(data, list) else [data]
 
         for offset, rec in enumerate(records):
@@ -73,7 +82,8 @@ def fetch_grid_fields():
             )
             precip_accum[r, c] = np.nansum(p_slice)
 
-        time.sleep(0.3)  # 짧은 간격으로 요청 분산
+        if end < total:
+            time.sleep(5)
 
     return mslp_grid, precip_accum, valid_time_str
 
