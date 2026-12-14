@@ -139,4 +139,4 @@ def plot_synoptic_map(mslp, precip, valid_utc, out_path="weathernext3_mslp_preci
 
 if __name__ == "__main__":
     mslp_data, precip_data, v_time = fetch_grid_fields()
-    plot_synoptic_map(mslp_data, precip_data, v_time)
+    plot_synoptic_map(mslp_data, precip_data, v_time, out_path="assets/weathernext_precip_mslp.png")
