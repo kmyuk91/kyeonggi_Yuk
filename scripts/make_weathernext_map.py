@@ -20,22 +20,36 @@ FLAT_LONS = LON2D.ravel()
 TARGET_HOURS = list(range(1, 73, 1))
 
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
-CHUNK_SIZE = 120
-OUT_DIR = "assets/weathernext_3d"
+CHUNK_SIZE = 60
 
 
-def request_with_retry(params, max_retries=3):
+def request_with_retry(params, max_retries=4):
+    retry_statuses = {429, 500, 502, 503, 504}
     for attempt in range(max_retries + 1):
-        resp = requests.get(URL, params=params, timeout=90)
-        if resp.status_code == 429 and attempt < max_retries:
-            wait_sec = 65
-            print(f"[429] Rate limit reached. Sleeping {wait_sec}s (retry {attempt + 1}/{max_retries})...")
-            time.sleep(wait_sec)
-            continue
-        if not resp.ok:
-            print(f"[API Error {resp.status_code}]: {resp.text[:300]}")
-            resp.raise_for_status()
-        return resp.json()
+        try:
+            resp = requests.get(URL, params=params, timeout=(20, 120))
+            if resp.status_code in retry_statuses and attempt < max_retries:
+                wait_sec = 65 if resp.status_code == 429 else 10 * (attempt + 1)
+                print(
+                    f"[{resp.status_code}] Transient response. "
+                    f"Sleeping {wait_sec}s before retry ({attempt + 1}/{max_retries})..."
+                )
+                time.sleep(wait_sec)
+                continue
+            if not resp.ok:
+                print(f"[API Error {resp.status_code}]: {resp.text[:300]}")
+                resp.raise_for_status()
+            return resp.json()
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            if attempt < max_retries:
+                wait_sec = 10 * (attempt + 1)
+                print(
+                    f"[Network/Timeout] {type(exc).__name__}: {exc}. "
+                    f"Sleeping {wait_sec}s before retry ({attempt + 1}/{max_retries})..."
+                )
+                time.sleep(wait_sec)
+                continue
+            raise
 
 
 def fetch_3day_hourly():
