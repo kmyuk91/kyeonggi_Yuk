@@ -16,7 +16,7 @@ LON2D, LAT2D = np.meshgrid(LONS, LATS)
 FLAT_LATS = LAT2D.ravel()
 FLAT_LONS = LON2D.ravel()
 
-# 3일(72시간) 예보 기준: 1시간 간격(+01h ~ +72h)으로 72장 생성
+# 3일(72시간) 예보 기준: 1시간 간격(+001h ~ +072h) 72장 생성
 TARGET_HOURS = list(range(1, 73, 1))
 
 URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
@@ -39,12 +39,6 @@ def request_with_retry(params, max_retries=3):
 
 
 def fetch_3day_hourly():
-    """
-    반환 형태:
-      times: list[str] (길이 ~72, 1시간 간격)
-      mslp_cube: ndarray (T, n_lat, n_lon)
-      precip_1h_cube: ndarray (T, n_lat, n_lon)  # 각 스텝의 1시간 강수량(mm)
-    """
     n_lat, n_lon = len(LATS), len(LONS)
     total = len(FLAT_LATS)
 
@@ -97,15 +91,23 @@ def fetch_3day_hourly():
     return times_ref, mslp_cube, precip_1h_cube
 
 
-def plot_1h_map(mslp_2d, precip_1h_2d, valid_utc, step_h, out_path):
+def format_kma_time(dt_utc):
+    """00UTC 14 DEC 2026 / 09KST 14 DEC 2026 포맷 반환"""
+    dt_kst = dt_utc + timedelta(hours=9)
+    utc_str = dt_utc.strftime("%HUTC %d %b %Y").upper()
+    kst_str = dt_kst.strftime("%HKST %d %b %Y").upper()
+    return utc_str, kst_str
+
+
+def plot_1h_map(mslp_2d, precip_1h_2d, base_dt_utc, valid_dt_utc, step_h, out_path):
     proj = ccrs.PlateCarree()
-    fig = plt.figure(figsize=(9.5, 10.0), dpi=220)
-    ax = plt.axes([0.06, 0.08, 0.81, 0.85], projection=proj)
+    fig = plt.figure(figsize=(9.2, 10.2), dpi=200)
+    ax = plt.axes([0.05, 0.08, 0.84, 0.85], projection=proj)
     ax.set_extent([LONS.min(), LONS.max(), LATS.min(), LATS.max()], crs=proj)
 
     ax.add_feature(cfeature.LAND.with_scale("50m"), facecolor="#ffffff", zorder=1)
     ax.add_feature(cfeature.OCEAN.with_scale("50m"), facecolor="#f7f9fc", zorder=0)
-    ax.add_feature(cfeature.COASTLINE.with_scale("50m"), linewidth=1.0, edgecolor="#222222", zorder=3)
+    ax.add_feature(cfeature.COASTLINE.with_scale("50m"), linewidth=0.95, edgecolor="#222222", zorder=3)
     ax.add_feature(cfeature.BORDERS.with_scale("50m"), linewidth=0.75, edgecolor="#444444", zorder=3)
 
     gl = ax.gridlines(draw_labels=True, linewidth=0.6, color="#888888", linestyle="--", alpha=0.6, zorder=2)
@@ -136,33 +138,50 @@ def plot_1h_map(mslp_2d, precip_1h_2d, valid_utc, step_h, out_path):
         levels_p = np.arange(min_p, max_p + 2, 2)
         cs = ax.contour(
             LON2D, LAT2D, mslp_2d,
-            levels=levels_p, colors="#111111", linewidths=1.15,
+            levels=levels_p, colors="#111111", linewidths=1.1,
             transform=proj, zorder=4
         )
         ax.clabel(cs, fmt="%d", fontsize=8.5, inline=True, inline_spacing=3)
 
-    cax = plt.axes([0.89, 0.12, 0.03, 0.78])
+    cax = plt.axes([0.91, 0.08, 0.025, 0.85])
     cbar = plt.colorbar(cf, cax=cax, ticks=bounds)
-    cbar.set_label("1h Precip (mm/h)", fontsize=9)
     cbar.ax.tick_params(labelsize=8)
 
-    ax.set_title(
-        f"WeatherNext 3 | MSLP (hPa) & 1h Precip (+{step_h:02d}h)",
-        loc="left", fontsize=11, fontweight="bold", pad=10
+    # 상단 좌측 2단 헤더 (모델명 파란색 + 변수/구간 검정색)
+    fig.text(0.05, 0.962, "WeatherNext 3 (0.5d)", fontsize=11.5, color="#0033cc", fontweight="bold", family="monospace")
+    fig.text(
+        0.05, 0.940,
+        f"MSLP(hPa) and 1h Precipitation(mm) [{step_h - 1:03d} - {step_h:03d}]",
+        fontsize=11, color="#111111", fontweight="bold", family="monospace"
     )
 
-    kst_str = ""
-    if valid_utc:
-        dt_utc = datetime.fromisoformat(valid_utc.replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
-        dt_kst = dt_utc + timedelta(hours=9)
-        kst_str = dt_kst.strftime("%Y-%m-%d %H:%M KST")
+    # 하단 좌측(VALID: 유효시각) & 우측(TIME: 생성 기준시각)
+    valid_utc_str, valid_kst_str = format_kma_time(valid_dt_utc)
+    base_utc_str, base_kst_str = format_kma_time(base_dt_utc)
 
     fig.text(
-        0.06, 0.025,
-        f"VALID: {valid_utc} UTC  /  {kst_str}  (1h Precip >= 0.1 mm)",
-        fontsize=9, color="#b22222", fontweight="bold"
+        0.05, 0.036,
+        f"VALID : {valid_utc_str}(+ {step_h:03d}h)",
+        fontsize=10.5, color="#d60000", fontweight="bold", family="monospace"
     )
-    plt.savefig(out_path, dpi=220)
+    fig.text(
+        0.05, 0.014,
+        f"        {valid_kst_str}(+ {step_h:03d}h)",
+        fontsize=10.5, color="#111111", fontweight="bold", family="monospace"
+    )
+
+    fig.text(
+        0.89, 0.036,
+        f"TIME : {base_utc_str}",
+        ha="right", fontsize=10.5, color="#d60000", fontweight="bold", family="monospace"
+    )
+    fig.text(
+        0.89, 0.014,
+        f"       {base_kst_str}",
+        ha="right", fontsize=10.5, color="#111111", fontweight="bold", family="monospace"
+    )
+
+    plt.savefig(out_path, dpi=200)
     plt.close(fig)
 
 
@@ -172,23 +191,27 @@ def main():
     if not times or mslp_cube is None:
         raise RuntimeError("No hourly data returned from Open-Meteo.")
 
+    # Open-Meteo 첫 번째 시간 슬롯(00h)을 모델 초기 기준 시각(TIME)으로 사용
+    base_dt_utc = datetime.fromisoformat(times[0].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
+
     n_steps = len(times)
     for h in TARGET_HOURS:
-        idx = h  # 예보 시작(00h) 기준 +h 시간 인덱스
-        if idx >= n_steps:
+        if h >= n_steps:
             continue
+        valid_dt_utc = datetime.fromisoformat(times[h].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
         out_file = os.path.join(OUT_DIR, f"precip_1h_f{h:03d}.png")
-        plot_1h_map(mslp_cube[idx], precip_1h_cube[idx], times[idx], h, out_file)
+        plot_1h_map(mslp_cube[h], precip_1h_cube[h], base_dt_utc, valid_dt_utc, h, out_file)
         print(f"Saved: {out_file}")
 
-    # 기존 단일 파일 경로도 최신(+03h 또는 첫 대상 시점)으로 동기화
-    first_h = TARGET_HOURS[0]
-    if first_h < n_steps:
+    # 단일 대표 파일(weathernext_precip_mslp.png)은 +001h 시점으로 동기화
+    if n_steps > 1:
+        v1_dt_utc = datetime.fromisoformat(times[1].replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
         plot_1h_map(
-            mslp_cube[first_h],
-            precip_1h_cube[first_h],
-            times[first_h],
-            first_h,
+            mslp_cube[1],
+            precip_1h_cube[1],
+            base_dt_utc,
+            v1_dt_utc,
+            1,
             "assets/weathernext_precip_mslp.png",
         )
         print("Saved: assets/weathernext_precip_mslp.png")
