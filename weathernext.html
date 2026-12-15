@@ -43,6 +43,11 @@
       gap: 8px;
       white-space: nowrap;
     }
+    .preload-status {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+    }
     .img-box {
       flex: 1 1 auto;
       min-height: 0;
@@ -119,10 +124,13 @@
       .top-bar {
         font-size: 12px;
       }
+      .preload-status {
+        font-size: 11px;
+      }
       .nav-btn {
-        width: 34px;
+        width: 32px;
         height: 32px;
-        font-size: 14px;
+        font-size: 13px;
       }
     }
   </style>
@@ -131,6 +139,7 @@
   <div class="viewer-wrap">
     <div class="top-bar">
       <span>WeatherNext 3 (1h Precip &amp; MSLP)</span>
+      <span id="preloadStatus" class="preload-status">선로딩: 0 / 72</span>
       <span id="stepLabel">+001h (1 / 72) · 1.0x</span>
     </div>
 
@@ -143,6 +152,7 @@
         <input id="timeSlider" type="range" min="0" max="71" value="0" step="1" />
       </div>
       <div class="btn-group">
+        <button id="firstBtn" class="nav-btn" type="button" title="맨 앞장 (+001h)">|◀</button>
         <button id="prevBtn" class="nav-btn" type="button" title="이전 시간">←</button>
         <button id="playBtn" class="nav-btn" type="button" title="재생/일시정지">▶</button>
         <button id="nextBtn" class="nav-btn" type="button" title="다음 시간">→</button>
@@ -153,17 +163,21 @@
   <script>
     const hours = Array.from({ length: 72 }, (_, i) => i + 1); // +001h ~ +072h
     const cacheBust = Math.floor(Date.now() / (1000 * 60 * 10));
+    const CONCURRENCY = 3;
 
     const imgBox = document.getElementById("imgBox");
     const mapImg = document.getElementById("mapImg");
     const timeSlider = document.getElementById("timeSlider");
     const stepLabel = document.getElementById("stepLabel");
+    const preloadStatus = document.getElementById("preloadStatus");
+    const firstBtn = document.getElementById("firstBtn");
     const prevBtn = document.getElementById("prevBtn");
     const playBtn = document.getElementById("playBtn");
     const nextBtn = document.getElementById("nextBtn");
 
     let currentIdx = 0;
     let timer = null;
+    let loadedCount = 0;
 
     const zoomState = {
       scale: 1,
@@ -176,6 +190,41 @@
 
     function pad3(n) {
       return String(n).padStart(3, "0");
+    }
+
+    function getFrameUrl(h) {
+      return `./assets/weathernext_3d/precip_1h_f${pad3(h)}.png?v=${cacheBust}`;
+    }
+
+    function updatePreloadStatus() {
+      if (loadedCount >= hours.length) {
+        preloadStatus.textContent = `전체 준비 완료 (${hours.length}/${hours.length})`;
+      } else {
+        preloadStatus.textContent = `선로딩: ${loadedCount} / ${hours.length}`;
+      }
+    }
+
+    function preloadAllFrames() {
+      const queue = [...hours];
+
+      function nextWorker() {
+        if (queue.length === 0) return;
+        const h = queue.shift();
+        const img = new Image();
+        const finishOne = () => {
+          loadedCount += 1;
+          updatePreloadStatus();
+          nextWorker();
+        };
+        img.onload = finishOne;
+        img.onerror = finishOne;
+        img.src = getFrameUrl(h);
+      }
+
+      const workers = Math.min(CONCURRENCY, queue.length);
+      for (let i = 0; i < workers; i += 1) {
+        nextWorker();
+      }
     }
 
     function updateLabel() {
@@ -201,8 +250,7 @@
     function renderStep(idx) {
       currentIdx = Math.max(0, Math.min(hours.length - 1, idx));
       const h = hours[currentIdx];
-      const fname = `precip_1h_f${pad3(h)}.png`;
-      mapImg.src = `./assets/weathernext_3d/${fname}?v=${cacheBust}`;
+      mapImg.src = getFrameUrl(h);
       timeSlider.value = currentIdx;
       resetZoom();
     }
@@ -277,6 +325,11 @@
       renderStep(Number(e.target.value));
     });
 
+    firstBtn.addEventListener("click", () => {
+      stopPlay();
+      renderStep(0);
+    });
+
     prevBtn.addEventListener("click", () => {
       stopPlay();
       renderStep(currentIdx - 1);
@@ -290,6 +343,7 @@
     playBtn.addEventListener("click", togglePlay);
 
     renderStep(0);
+    preloadAllFrames();
   </script>
 </body>
 </html>
