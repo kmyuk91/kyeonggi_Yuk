@@ -2,8 +2,8 @@ name: Update WeatherNext 3D Map
 
 on:
   schedule:
-    # 3시간마다 실행 (UTC 00, 03, 06, 09, 12, 15, 18, 21시)
-    - cron: "20 */3 * * *"
+    # 테스트용: 2026-12-15 16:02 KST (07:02 UTC) 자동 실행 확인
+    - cron: "2 7 15 12 *"
   workflow_dispatch:
 
 permissions:
