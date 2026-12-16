@@ -15,12 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt /tmp/requirements.txt
 RUN python -m pip install --upgrade pip && \
-    if [ -s /tmp/requirements.txt ]; then \
-      pip install -r /tmp/requirements.txt; \
-    else \
-      pip install numpy pandas matplotlib pillow requests cartopy; \
-    fi
+    pip install numpy pandas matplotlib pillow requests cartopy
 
 WORKDIR /github/workspace
